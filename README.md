@@ -1,10 +1,10 @@
-# NHI + DevOps Agent Evidence Pipeline
+# NHI + Ops Agent Evidence Pipeline
 
-An event-driven AWS sample that spots network impairment using the CloudWatch Network Flow Monitor's Network Health Indicator (NHI) and automatically captures forensic evidence from affected EC2 Auto Scaling instances before they're terminated. The collected evidence goes to the AWS DevOps Agent for automated investigation. It's also attached to AWS Support cases so AWS engineers have full context when a support case opens.
+An event-driven AWS sample that spots network impairment using the CloudWatch Network Flow Monitor's Network Health Indicator (NHI) and automatically captures forensic evidence from affected EC2 Auto Scaling instances before they're terminated. The collected evidence goes to the AWS Ops Agent for automated investigation. It's also attached to AWS Support cases so AWS engineers have full context when a support case opens.
 
 1. Captures short-lived, per-host network diagnostics from Auto Scaling instances
    before they terminate.
-2. Starts an **AWS DevOps Agent** investigation.
+2. Starts an **AWS Ops Agent** investigation.
 3. Opens an AWS Support case with the collected evidence attached, if the
    escalation thresholds are met.
 
@@ -39,13 +39,13 @@ See the LICENSE file for terms of use.
 ## Folder layout
 
 ```
-nhi-devops-agent-evidence-pipeline/
+nhi-Ops-agent-evidence-pipeline/
 ├── template.yaml            CloudFormation stack (alarm, SNS, 4 Lambdas, evidence + access-log S3 buckets, DynamoDB, KMS key, ASG, SSM endpoints, IAM)
 ├── src/
 │   ├── common.py            S3 helpers, DynamoDB atomic sample cap, incident anchor, maintenance window
 │   ├── hook_installer.py    Branch 1 entry: install/remove lifecycle hook on alarm ALARM/OK
 │   ├── evidence_collector.py  Hook target: collect-and-release, SSM Run Command, NFM metrics → S3
-│   ├── investigation.py     Branch 2: DevOps Agent CreateBacklogTask → impact assessment
+│   ├── investigation.py     Branch 2: Ops Agent CreateBacklogTask → impact assessment
 │   └── impact_assessment.py Escalation thresholds → Support CreateCase
 └── scripts/
     ├── deploy.sh            package + deploy via aws CLI
@@ -64,7 +64,7 @@ nhi-devops-agent-evidence-pipeline/
 | S3 evidence bucket, access-log bucket, DynamoDB state table | **Real**. Evidence bucket is versioned (noncurrent versions expire after 30 days) and writes server access logs to a separate log bucket (which logs to itself); table has point-in-time recovery and KMS encryption. |
 | Auto Scaling group + lifecycle hook + SSM Run Command | **Real** — a tiny SSM-managed ASG so hooks and `SendCommand` actually run (via SSM interface VPC endpoints). |
 | Strict sample cap | **Real** DynamoDB atomic `UpdateItem` counter (not an S3 counter — see note below). |
-| DevOps Agent investigation | **Real** when `MockExternal=false` — calls `CreateBacklogTask` against your Agent Space. Synthesized findings when `MockExternal=true` (default, for accounts without DevOps Agent). |
+| Ops Agent investigation | **Real** when `MockExternal=false` — calls `CreateBacklogTask` against your Agent Space. Synthesized findings when `MockExternal=true` (default, for accounts without Ops Agent). |
 | AWS Support `CreateCase` | **Real** when `MockExternal=false` (requires Business/Enterprise Support). Writes the would-be case payload to S3 when `MockExternal=true`. |
 
 > **One incident key across both branches.** The NHI alarm onset anchors the
@@ -97,7 +97,7 @@ nhi-devops-agent-evidence-pipeline/
   the ASG will keep failing launches there and pile instances into the other
   subnet, which also undercuts the multi-AZ part of the demo.
 - Region: examples assume `us-east-1` (the Support API only lives there).
-- For the **real** DevOps Agent path: an onboarded DevOps Agent **Agent Space**
+- For the **real** Ops Agent path: an onboarded Ops Agent **Agent Space**
   and its id, plus a Business/Enterprise Support plan for real Support cases.
 
 ---
@@ -122,13 +122,13 @@ export SUBNET_IDS=subnet-aaaa,subnet-bbbb             # comma-separated, NO spac
 aws sts get-caller-identity --region "$AWS_REGION"
 ```
 
-### 1a. Deploy — mocked DevOps Agent + Support (default, no onboarding needed)
+### 1a. Deploy — mocked Ops Agent + Support (default, no onboarding needed)
 
 ```bash
 MOCK_EXTERNAL=true ./scripts/deploy.sh
 ```
 
-### 1b. Deploy — REAL DevOps Agent + Support
+### 1b. Deploy — REAL Ops Agent + Support
 
 ```bash
 MOCK_EXTERNAL=false \
@@ -194,7 +194,7 @@ aws s3 cp "s3://$BUCKET/<incident-id>/" ./<incident-id>/ --recursive
 
 Expected objects per incident:
 - `incident-.../instances/<id>.json` — SSM network state + NFM metrics (first N instances only)
-- `incident-.../investigation/findings.json` — DevOps Agent task/findings
+- `incident-.../investigation/findings.json` — Ops Agent task/findings
 - `incident-.../assessment/mock-support-case.json` — case that *would* be filed (mock), or
   `.../assessment/no-escalation.json` — thresholds not met
 
@@ -319,7 +319,7 @@ incident prefix, the Lambda logs had no errors, and teardown completed. Access-l
 delivery to the log bucket had not been observed yet when the test ended.
 
 The two remaining `time.sleep()` calls (`common.wait_for_evidence` and the
-optional DevOps Agent poll) are bounded polls with no AWS waiter equivalent and
+optional Ops Agent poll) are bounded polls with no AWS waiter equivalent and
 carry `# nosemgrep: arbitrary-sleep`. The SSM poll in the evidence collector
 uses boto3's `command_executed` waiter.
 
@@ -331,7 +331,7 @@ Raise `DesiredCapacity` (e.g. 6), fire the demo, and terminate several instances
 at once. You'll see exactly `SampleCap` `instances/*.json` objects; all other
 terminations log `released-over-cap` and complete in under a second.
 
-## The DevOps Agent integration (real path)
+## The Ops Agent integration (real path)
 
 When `MockExternal=false`, `investigation.py` calls the real `devops-agent`
 boto3 client:
