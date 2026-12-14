@@ -108,7 +108,7 @@ All commands run from inside the `nhi-devops-agent-evidence-pipeline/` folder.
 Set these once per shell:
 
 ```bash
-cd nhi-devops-agent-evidence-pipeline
+cd sample-nhi-ops-agent-evidence-pipeline
 export AWS_REGION=us-east-1
 export STACK_NAME=nhi-evidence-lab
 export ARTIFACT_BUCKET=amzn-s3-demo-bucket            # replace with your artifact bucket
