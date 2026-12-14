@@ -20,6 +20,7 @@ import random
 import boto3
 
 from common import (
+    EVIDENCE_BUCKET,
     LOG,
     MOCK_EXTERNAL,
     incident_id_from_alarm_time,
@@ -103,11 +104,25 @@ def _real_devops_agent_findings(incident_id: str, alarm_msg: dict) -> dict:
 
     agent = boto3.client("devops-agent")
     alarm_name = alarm_msg.get("AlarmName", "nhi-degraded")
+    alarm_time = alarm_msg.get("StateChangeTime", "unknown")
+    evidence_prefix = f"s3://{EVIDENCE_BUCKET}/{incident_id}/" if EVIDENCE_BUCKET else "not available"
+    # The Agent Space picks the specialist; there is no API field for it. Asking in
+    # the task text steers the lead agent to hand the network analysis to the
+    # Networking specialist (when it is added to the Agent Space).
     description = (
         f"NHI (Network Health Indicator) degraded for monitor alarm '{alarm_name}'. "
-        f"Incident {incident_id}. Investigate scope of impact: affected Availability "
-        f"Zones, percentage of fleet degraded, and any correlated AWS Health events "
-        f"for the EC2/network backbone."
+        f"Incident {incident_id}. Alarm state change: {alarm_time} (UTC), "
+        f"region {_region()}.\n\n"
+        f"Use the Networking specialist for the network analysis, if it is available "
+        f"in this Agent Space. Hand it the question of whether an AWS-side network "
+        f"impairment exists for the flows tracked by this alarm and which Availability "
+        f"Zones and resources are affected.\n\n"
+        f"Investigate scope of impact: affected Availability Zones, percentage of "
+        f"fleet degraded, and any correlated AWS Health events for the EC2/network "
+        f"backbone. Look for retransmissions, timeouts, round-trip-time increases, "
+        f"and connections that time out or reset.\n\n"
+        f"Per-instance network evidence (netstat, ss, ip -s link, /proc/net/snmp, "
+        f"dmesg) and Network Flow Monitor metrics are collected under {evidence_prefix}"
     )
 
     resp = agent.create_backlog_task(
